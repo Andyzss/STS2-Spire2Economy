@@ -9,7 +9,10 @@ namespace SpireEconomy.SpireEconomyCode.Patches;
 internal static class MerchantRepaymentInitializePatch
 {
     private static void Postfix(NMerchantInventory __instance, MerchantInventory inventory)
-        => DebtRepaymentUi.Attach(__instance, inventory.Player);
+    {
+        if (!inventory.IsBlitzShop)
+            DebtRepaymentUi.Attach(__instance, inventory.Player);
+    }
 }
 
 [HarmonyPatch(typeof(NMerchantInventory), nameof(NMerchantInventory.Open))]

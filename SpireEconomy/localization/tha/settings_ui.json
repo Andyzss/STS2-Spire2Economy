@@ -6,5 +6,8 @@
   "SPIREECONOMY-BLACK_MARKET_PRICE_PERCENT.title": "ตัวคูณราคาตลาดมืด",
   "SPIREECONOMY-RELIC_SALE_PRICE_PERCENT.title": "มูลค่าขายรีลิก",
   "SPIREECONOMY-BLACK_MARKET_EVENT_WEIGHT_PERCENT.title": "น้ำหนักอีเวนต์ตลาดมืด",
-  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "รายการรีลิกที่ห้ามขาย"
+  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "รายการรีลิกที่ห้ามขาย",
+  "SPIREECONOMY-RELIC_DUPLICATOR.title": "เครื่องจำลองรีลิก",
+  "SPIREECONOMY-RELIC_DUPLICATOR_ENABLED.title": "เปิดใช้งานอีเวนต์เครื่องจำลองรีลิก",
+  "SPIREECONOMY-RELIC_DUPLICATOR_EVENT_WEIGHT_PERCENT.title": "โอกาสเกิดอีเวนต์เครื่องจำลองรีลิก"
 }

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Godot;
 using HarmonyLib;
@@ -35,13 +36,11 @@ internal static class BlackMarketMerchantMusicPatch
 [HarmonyPatch(typeof(EventModel), "get_LayoutScenePath")]
 internal static class BlackMarketNativeScenePatch
 {
-    private const string MerchantScene = "res://scenes/rooms/merchant_room.tscn";
-
     private static bool Prefix(EventModel __instance, ref string __result)
     {
         if (__instance is not BlackMarketEvent)
             return true;
-        __result = MerchantScene;
+        __result = NStandardMerchantRoom.AssetPaths.Single();
         return false;
     }
 }
@@ -51,10 +50,6 @@ internal static class BlackMarketMerchantNodePatch
 {
     private static readonly ConditionalWeakTable<NMerchantRoom, BlackMarketEvent> Markets = new();
     private static readonly FieldInfo EventNodeField = AccessTools.Field(typeof(EventModel), "<Node>k__BackingField");
-    private static readonly FieldInfo RoomInventoriesField = AccessTools.Field(typeof(MerchantRoom), "<Inventories>k__BackingField");
-    private static readonly FieldInfo RoomRunStateField = AccessTools.Field(typeof(MerchantRoom), "_runState");
-    private static readonly FieldInfo RoomDialogueField = AccessTools.Field(typeof(MerchantRoom), "_dialogue");
-    private static readonly FieldInfo NodeRoomField = AccessTools.Field(typeof(NMerchantRoom), "<Room>k__BackingField");
     private static readonly FieldInfo PlayersField = AccessTools.Field(typeof(NMerchantRoom), "_players");
     private static readonly FieldInfo NodeDialogueField = AccessTools.Field(typeof(NMerchantRoom), "_dialogue");
 
@@ -64,18 +59,10 @@ internal static class BlackMarketMerchantNodePatch
             return true;
 
         Player owner = market.Owner ?? throw new InvalidOperationException("Black Market owner is not initialized.");
-        MerchantInventory inventory = market.MerchantInventory ??
+        _ = market.MerchantInventory ??
             throw new InvalidOperationException("Black Market inventory is not initialized.");
-        MerchantDialogueSet dialogue = MerchantRoom.Dialogue;
-        MerchantRoom room = new();
-        RoomInventoriesField.SetValue(room,
-            Enumerable.Repeat(inventory, owner.RunState.Players.Count).ToList());
-        RoomRunStateField.SetValue(room, owner.RunState);
-        RoomDialogueField.SetValue(room, dialogue);
-
-        NodeRoomField.SetValue(merchantNode, room);
         ((List<Player>)PlayersField.GetValue(merchantNode)!).AddRange(owner.RunState.Players);
-        NodeDialogueField.SetValue(merchantNode, dialogue);
+        NodeDialogueField.SetValue(merchantNode, MerchantRoom.Dialogue);
         EventNodeField.SetValue(market, merchantNode);
 
         Markets.Remove(merchantNode);
@@ -156,13 +143,29 @@ internal static class BlackMarketMerchantOpenedPatch
     }
 }
 
-[HarmonyPatch(typeof(NMerchantRoom), "HideScreen")]
+[HarmonyPatch(typeof(NMerchantRoom), "OnProceedButtonReleased")]
 internal static class BlackMarketNativeExitPatch
 {
     private static void Prefix(NMerchantRoom __instance)
     {
         if (BlackMarketMerchantNodePatch.TryGetMarket(__instance, out BlackMarketEvent market))
             market.FinishMarket();
+    }
+}
+
+[HarmonyPatch(typeof(EventRoom), nameof(EventRoom.Exit))]
+internal static class BlackMarketSynchronizerExitPatch
+{
+    private static void Postfix(EventRoom __instance, ref Task __result)
+    {
+        if (__instance.CanonicalEvent is BlackMarketEvent)
+            __result = ClearInventoriesAfterExit(__result);
+    }
+
+    private static async Task ClearInventoriesAfterExit(Task exit)
+    {
+        await exit;
+        RunManager.Instance.MerchantSynchronizer.OnMerchantExited();
     }
 }
 
@@ -326,4 +329,42 @@ internal static class BlackMarketMerchantBasePricePatch
 
     private static void Postfix(MerchantEntry __instance) =>
         BlackMarketMerchantRegistry.ApplyBlackMarketBasePrice(__instance);
+}
+
+[HarmonyPatch]
+internal static class BlackMarketRestockRoomPatch
+{
+    private static MethodBase TargetMethod() =>
+        AccessTools.AsyncMoveNext(AccessTools.Method(typeof(MerchantEntry), nameof(MerchantEntry.OnTryPurchaseUnsynchronized)));
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        List<CodeInstruction> body = instructions.ToList();
+        int matchingIndex = body.FindIndex(instruction =>
+            instruction.opcode == OpCodes.Isinst && Equals(instruction.operand, typeof(MerchantRoom)));
+        if (matchingIndex < 0 || matchingIndex + 1 >= body.Count ||
+            (body[matchingIndex + 1].opcode != OpCodes.Brfalse &&
+             body[matchingIndex + 1].opcode != OpCodes.Brfalse_S) ||
+            body.Skip(matchingIndex + 1).Any(instruction =>
+                instruction.opcode == OpCodes.Isinst && Equals(instruction.operand, typeof(MerchantRoom))))
+            throw new InvalidOperationException("Could not identify the native merchant restock room check.");
+
+        body[matchingIndex].opcode = OpCodes.Call;
+        body[matchingIndex].operand = AccessTools.Method(typeof(BlackMarketRestockRoomPatch), nameof(AllowsRestock));
+        return body;
+    }
+
+    private static bool AllowsRestock(AbstractRoom? room) =>
+        room is MerchantRoom or EventRoom { CanonicalEvent: BlackMarketEvent };
+}
+
+[HarmonyPatch(typeof(Hook), nameof(Hook.ShouldRefillMerchantEntry))]
+internal static class BlackMarketAncientRestockPatch
+{
+    private static void Postfix(MerchantEntry __1, ref bool __result)
+    {
+        // The special offer has its own prepared model and a one-time max-HP price.
+        if (__1 is MerchantRelicEntry relic && BlackMarketAncientRelicCost.TryGet(relic, out _))
+            __result = false;
+    }
 }

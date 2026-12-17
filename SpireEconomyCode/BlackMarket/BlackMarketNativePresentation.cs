@@ -11,11 +11,18 @@ internal static class BlackMarketNativePresentation
             return;
 
         MerchantInventory inventory = market.MerchantInventory;
-        foreach (MerchantCardEntry entry in inventory.CharacterCardEntries.Concat(inventory.ColorlessCardEntries).ToList())
-            if (entry.IsStocked) await entry.OnTryPurchaseWrapper(inventory, true);
-        foreach (MerchantRelicEntry entry in inventory.RelicEntries.ToList())
-            if (entry.IsStocked) await entry.OnTryPurchaseWrapper(inventory, true);
-        if (inventory.CardRemovalEntry is { IsStocked: true } removal)
-            await removal.OnTryPurchaseWrapper(inventory, true, false);
+        if (!inventory.TryBeginPurchase())
+            return;
+
+        try
+        {
+            foreach (MerchantEntry entry in inventory.AllEntries)
+                if (entry.IsStocked)
+                    await entry.OnTryPurchaseUnsynchronized(inventory, ignoreCost: true);
+        }
+        finally
+        {
+            inventory.EndPurchase();
+        }
     }
 }

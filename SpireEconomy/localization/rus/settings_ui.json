@@ -6,5 +6,8 @@
   "SPIREECONOMY-BLACK_MARKET_PRICE_PERCENT.title": "Множитель цен Чёрного рынка",
   "SPIREECONOMY-RELIC_SALE_PRICE_PERCENT.title": "Стоимость продажи реликвий",
   "SPIREECONOMY-BLACK_MARKET_EVENT_WEIGHT_PERCENT.title": "Вес события Чёрного рынка",
-  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Список запрещённых к продаже реликвий"
+  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Список запрещённых к продаже реликвий",
+  "SPIREECONOMY-RELIC_DUPLICATOR.title": "Дубликатор реликвий",
+  "SPIREECONOMY-RELIC_DUPLICATOR_ENABLED.title": "Включить событие «Дубликатор реликвий»",
+  "SPIREECONOMY-RELIC_DUPLICATOR_EVENT_WEIGHT_PERCENT.title": "Шанс события «Дубликатор реликвий»"
 }

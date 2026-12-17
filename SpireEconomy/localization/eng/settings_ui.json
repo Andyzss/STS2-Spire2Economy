@@ -6,5 +6,8 @@
   "SPIREECONOMY-BLACK_MARKET_PRICE_PERCENT.title": "Black Market price multiplier",
   "SPIREECONOMY-RELIC_SALE_PRICE_PERCENT.title": "Relic sale value",
   "SPIREECONOMY-BLACK_MARKET_EVENT_WEIGHT_PERCENT.title": "Black Market event weight",
-  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Relic sale denylist"
+  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Relic sale denylist",
+  "SPIREECONOMY-RELIC_DUPLICATOR.title": "Relic Duplicator",
+  "SPIREECONOMY-RELIC_DUPLICATOR_ENABLED.title": "Enable Relic Duplicator event",
+  "SPIREECONOMY-RELIC_DUPLICATOR_EVENT_WEIGHT_PERCENT.title": "Relic Duplicator event chance"
 }

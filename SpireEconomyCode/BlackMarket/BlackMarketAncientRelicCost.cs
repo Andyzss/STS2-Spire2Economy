@@ -40,7 +40,7 @@ internal static class BlackMarketAncientRelicCost
             !Costs.TryGetValue(relicEntry, out CostState? state) || !state.Settlement.TryBegin())
             return purchased;
 
-        await CreatureCmd.LoseMaxHp(new ThrowingPlayerChoiceContext(), player.Creature, state.Amount, false);
+        await CreatureCmd.LoseMaxHp(new ThrowingPlayerChoiceContext(), player.Creature, state.Amount, null);
         return true;
     }
 

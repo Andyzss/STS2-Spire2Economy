@@ -1,10 +1,24 @@
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
 using SpireEconomy.SpireEconomyCode.Debt;
 
 namespace SpireEconomy.SpireEconomyCode.Patches;
+
+[HarmonyPatch(typeof(CardSelectCmd), nameof(CardSelectCmd.FromHand))]
+internal static class FlorescenceDebtSelectionPatch
+{
+    private static void Prefix(ref Func<CardModel, bool>? __3, AbstractModel __4)
+    {
+        if (__4 is not Florescence)
+            return;
+
+        Func<CardModel, bool>? originalFilter = __3;
+        __3 = card => card is not DebtCurse && (originalFilter?.Invoke(card) ?? true);
+    }
+}
 
 [HarmonyPatch(typeof(CardModel), "get_IsRemovable")]
 internal static class DebtCurseRemovablePatch

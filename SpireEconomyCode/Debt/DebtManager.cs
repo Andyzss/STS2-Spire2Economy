@@ -4,8 +4,6 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Gold;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Multiplayer.Game;
-using MegaCrit.Sts2.Core.Runs;
 
 namespace SpireEconomy.SpireEconomyCode.Debt;
 
@@ -72,7 +70,8 @@ public static class DebtManager
                     return false;
                 }
 
-                RunManager.Instance.RewardSynchronizer.SyncLocalObtainedCard(primary);
+                // The vanilla merchant transaction is already replayed on each peer.
+                // Sending another reward message would add a second Debt curse there.
             }
             else
             {
@@ -90,14 +89,15 @@ public static class DebtManager
         }
     }
 
-    public static async Task<bool> TryRepayAsync(Player player, int amount)
+    public static async Task<bool> TryRepayAsync(Player player, int amount, int? expectedDebt = null)
     {
         SemaphoreSlim gate = PlayerLocks.GetValue(player, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync();
         try
         {
             int debt = GetDebt(player);
-            if (!LoanMath.IsValidRepayment(player.Gold, debt, amount))
+            if ((expectedDebt.HasValue && expectedDebt.Value != debt) ||
+                !LoanMath.IsValidRepayment(player.Gold, debt, amount))
                 return false;
 
             DebtCurse? primary = FindDebtCards(player).FirstOrDefault();
@@ -112,7 +112,6 @@ public static class DebtManager
                 await PlayerCmd.LoseGold(amount, player, GoldLossType.Spent);
                 if (player.Gold != expectedGold)
                     throw new InvalidOperationException("Vanilla gold deduction did not produce the validated repayment balance.");
-                RunManager.Instance.RewardSynchronizer.SyncLocalGoldLost(amount);
             }
             catch
             {

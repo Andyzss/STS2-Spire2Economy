@@ -52,13 +52,17 @@ internal static class DebtRepaymentUi
     private sealed class State
     {
         private const float ButtonGap = 10f;
-        private const float MaximumButtonWidth = 210f;
-        private const float MaximumButtonHeight = 58f;
+        private const float MaximumButtonWidth = 180f;
+        private const float MaximumButtonHeight = 46f;
+        private const float PriceGap = 12f;
         private const float PopupContentHorizontalMargin = 64f;
         private const float PopupContentTop = 142f;
         private const float PopupContentBottomMargin = 184f;
         private static readonly System.Reflection.FieldInfo? RemovalVisualField =
             typeof(NMerchantCardRemoval).GetField("_removalVisual",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        private static readonly System.Reflection.FieldInfo? SlotPriceField =
+            typeof(NMerchantSlot).GetField("_costLabel",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         private static readonly System.Reflection.MethodInfo? MerchantShowRandomMethod =
             typeof(NMerchantDialogue).GetMethod("ShowRandom",
@@ -209,17 +213,45 @@ internal static class DebtRepaymentUi
             float scale = Math.Min(1f, Math.Min(
                 MaximumButtonWidth / Math.Max(1f, nativeSize.X),
                 MaximumButtonHeight / Math.Max(1f, nativeSize.Y)));
+            Rect2 removalBounds = GetRemovalVisualBoundsInShopParent();
+            float centerX = removalBounds.GetCenter().X;
+            float bottom = removalBounds.Position.Y - ButtonGap;
+            float priceBottom = GetCardPriceBottom(centerX, nativeSize.X * scale, bottom);
+            float availableHeight = bottom - priceBottom - PriceGap;
+            if (availableHeight > 0f)
+                scale = Math.Min(scale, availableHeight / Math.Max(1f, nativeSize.Y));
             _openButton.Scale = Vector2.One * scale;
             Vector2 buttonSize = nativeSize * scale;
-            Rect2 removalBounds = GetRemovalVisualBoundsInShopParent();
 
             // Both controls belong to the animated merchant slots container. Keeping the
             // repayment button in that container's local coordinate space makes it enter with
             // the vanilla shop UI immediately. Viewport/global clamping here would counteract
             // the opening tween and make the button appear only after the tween completed.
-            _openButton.Position = new Vector2(
-                removalBounds.GetCenter().X - buttonSize.X / 2f,
-                removalBounds.Position.Y - buttonSize.Y - ButtonGap);
+            Vector2 scaledPivotOffset = _openButton.PivotOffset * (1f - scale);
+            _openButton.Position = new Vector2(centerX - buttonSize.X / 2f, bottom - buttonSize.Y)
+                - scaledPivotOffset;
+        }
+
+        private float GetCardPriceBottom(float centerX, float buttonWidth, float bottom)
+        {
+            float left = centerX - buttonWidth / 2f - PriceGap;
+            float right = centerX + buttonWidth / 2f + PriceGap;
+            float priceBottom = float.NegativeInfinity;
+            Transform2D inverse = _shopParent.GetGlobalTransform().AffineInverse();
+            foreach (NMerchantCard slot in _inventory.GetAllSlots().OfType<NMerchantCard>())
+            {
+                if (slot.Entry is not { IsStocked: true } ||
+                    SlotPriceField?.GetValue(slot) is not Control label || !label.IsVisibleInTree())
+                    continue;
+
+                Transform2D toShop = inverse * label.GetGlobalTransform();
+                Vector2 start = toShop * Vector2.Zero;
+                Vector2 end = toShop * label.Size;
+                if (end.X >= left && start.X <= right && end.Y <= bottom)
+                    priceBottom = Math.Max(priceBottom, end.Y);
+            }
+
+            return priceBottom;
         }
 
         private Rect2 GetRemovalVisualBoundsInShopParent()
@@ -295,8 +327,9 @@ internal static class DebtRepaymentUi
                 int selectedAmount = maximum;
                 AddAmountSelector(popup, maximum, debt, value => selectedAmount = value);
                 bool confirmed = await confirmation;
-                if (confirmed)
-                    await DebtManager.TryRepayAsync(_player, selectedAmount);
+                if (confirmed && GodotObject.IsInstanceValid(_inventory) &&
+                    _inventory.IsOpen && _inventory.Inventory is { } inventory)
+                    await MerchantRepaymentMessage.Repay(inventory, selectedAmount);
             }
             catch (Exception exception)
             {

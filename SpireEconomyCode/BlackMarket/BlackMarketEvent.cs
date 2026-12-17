@@ -20,8 +20,9 @@ public sealed class BlackMarketEvent : CustomEventModel
 
     protected override Task BeforeEventStarted(bool resumed)
     {
-        MerchantInventory ??= BlackMarketMerchantInventoryFactory.Create(
-            Owner ?? throw new InvalidOperationException("Black Market owner is not initialized."));
+        var owner = Owner ?? throw new InvalidOperationException("Black Market owner is not initialized.");
+        MerchantInventory ??= BlackMarketMerchantInventoryFactory.Create(owner, Rng);
+        RunManager.Instance.MerchantSynchronizer.SetMerchantInventory(owner, MerchantInventory);
         return Task.CompletedTask;
     }
 

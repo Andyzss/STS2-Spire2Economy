@@ -39,19 +39,31 @@ function Require-Field([string]$typeName, [string]$fieldName, [string]$fieldType
     }
 }
 
-Require-Method "MegaCrit.Sts2.Core.Entities.Merchant.MerchantEntry" "OnTryPurchaseWrapper" @(
+Require-Method "MegaCrit.Sts2.Core.Entities.Merchant.MerchantEntry" "OnTryPurchaseUnsynchronized" @(
     "MegaCrit.Sts2.Core.Entities.Merchant.MerchantInventory", "System.Boolean")
 Require-Type "MegaCrit.Sts2.Core.Entities.Merchant.MerchantPotionEntry" | Out-Null
-Require-Method "MegaCrit.Sts2.Core.Entities.Merchant.MerchantCardRemovalEntry" "OnTryPurchaseWrapper" @(
-    "MegaCrit.Sts2.Core.Entities.Merchant.MerchantInventory", "System.Boolean", "System.Boolean")
+Require-Method "MegaCrit.Sts2.Core.Entities.Merchant.MerchantInventory" "TryPurchaseEntryWithIdUnsynchronized" @("System.UInt32")
+Require-Method "MegaCrit.Sts2.Core.Entities.Merchant.MerchantInventory" "Setup" @()
+Require-Method "MegaCrit.Sts2.Core.Entities.Merchant.MerchantInventory" "GetDefaultPotionEntries" @(
+    "MegaCrit.Sts2.Core.Entities.Players.Player")
+Require-Method "MegaCrit.Sts2.Core.Multiplayer.Game.MerchantSynchronizer" "SetMerchantInventory" @(
+    "MegaCrit.Sts2.Core.Entities.Players.Player", "MegaCrit.Sts2.Core.Entities.Merchant.MerchantInventory")
+Require-Method "MegaCrit.Sts2.Core.Nodes.Rooms.NMerchantRoom" "OnProceedButtonReleased" @(
+    "MegaCrit.Sts2.Core.Nodes.GodotExtensions.NButton")
+Require-Method "MegaCrit.Sts2.Core.Nodes.Rooms.NStandardMerchantRoom" "get_AssetPaths" @()
+Require-Method "MegaCrit.Sts2.Core.Commands.CardSelectCmd" "FromHand" @(
+    "MegaCrit.Sts2.Core.GameActions.Multiplayer.PlayerChoiceContext",
+    "MegaCrit.Sts2.Core.Entities.Players.Player",
+    "MegaCrit.Sts2.Core.CardSelection.CardSelectorPrefs",
+    ([Func[object, bool]].GetGenericTypeDefinition().MakeGenericType(
+        (Require-Type "MegaCrit.Sts2.Core.Models.CardModel"), [bool])).FullName,
+    "MegaCrit.Sts2.Core.Models.AbstractModel")
 foreach ($merchantUiType in @(
     "MegaCrit.Sts2.Core.Nodes.Screens.Shops.NMerchantCard",
     "MegaCrit.Sts2.Core.Nodes.Screens.Shops.NMerchantRelic",
     "MegaCrit.Sts2.Core.Nodes.Screens.Shops.NMerchantPotion",
     "MegaCrit.Sts2.Core.Nodes.Screens.Shops.NMerchantCardRemoval")) {
     Require-Method $merchantUiType "UpdateVisual" @()
-    Require-Method $merchantUiType "OnTryPurchase" @(
-        "MegaCrit.Sts2.Core.Entities.Merchant.MerchantInventory")
 }
 Require-Method "MegaCrit.Sts2.Core.Models.Relics.LordsParasol" "PurchaseEverything" @(
     "MegaCrit.Sts2.Core.Entities.Merchant.MerchantInventory")
@@ -133,8 +145,8 @@ if ([string]::IsNullOrWhiteSpace($godotPath) -or -not (Test-Path -LiteralPath $g
 
 $releaseInfoPath = Join-Path $GamePath "release_info.json"
 $releaseInfo = Get-Content -LiteralPath $releaseInfoPath -Raw | ConvertFrom-Json
-if ($releaseInfo.version -ne "v0.111.0") {
-    throw "Compatibility audit targets STS2 v0.111.0, installed version is $($releaseInfo.version)."
+if ($releaseInfo.version -ne "v0.115.0") {
+    throw "Compatibility audit targets STS2 v0.115.0, installed version is $($releaseInfo.version)."
 }
 
 $patchSource = Get-ChildItem (Join-Path $PSScriptRoot "..\SpireEconomyCode\Patches") -Filter "*.cs" |
@@ -146,4 +158,4 @@ if (($patchSource -join "`n") -match "HasRelic\s*\([^)]*LordsParasol|typeof\s*\(
     throw "Relic-specific Lord's Parasol compatibility hack detected; use transaction context instead."
 }
 
-Write-Output "Static API and project-file checks passed for sts2.dll v0.111.0 targets."
+Write-Output "Static API and project-file checks passed for sts2.dll v0.115.0 targets."

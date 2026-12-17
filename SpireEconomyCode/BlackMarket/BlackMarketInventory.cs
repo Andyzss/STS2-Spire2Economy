@@ -43,13 +43,15 @@ public sealed class BlackMarketInventory
             .GroupBy(card => card.Id)
             .Select(group => group.First())
             .ToList();
-        rng.Shuffle(candidates);
-
         int requestedCardCount = rng.NextBool() ? 3 : 2;
-        List<BlackMarketCardOffer> cardOffers = candidates
-            .Take(requestedCardCount)
-            .Select(card => new BlackMarketCardOffer(card, GetCardPrice(card)))
-            .ToList();
+        List<BlackMarketCardOffer> cardOffers = [];
+        while (cardOffers.Count < requestedCardCount && candidates.Count > 0)
+        {
+            int index = rng.NextInt(candidates.Count);
+            CardModel card = candidates[index];
+            candidates.RemoveAt(index);
+            cardOffers.Add(new BlackMarketCardOffer(card, GetCardPrice(card)));
+        }
 
         return new BlackMarketInventory(relicOffers, cardOffers);
     }

@@ -6,5 +6,8 @@
   "SPIREECONOMY-BLACK_MARKET_PRICE_PERCENT.title": "Moltiplicatore prezzi del mercato nero",
   "SPIREECONOMY-RELIC_SALE_PRICE_PERCENT.title": "Valore di vendita delle reliquie",
   "SPIREECONOMY-BLACK_MARKET_EVENT_WEIGHT_PERCENT.title": "Peso evento del mercato nero",
-  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Elenco reliquie non vendibili"
+  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Elenco reliquie non vendibili",
+  "SPIREECONOMY-RELIC_DUPLICATOR.title": "Duplicatore di reliquie",
+  "SPIREECONOMY-RELIC_DUPLICATOR_ENABLED.title": "Attiva l’evento Duplicatore di reliquie",
+  "SPIREECONOMY-RELIC_DUPLICATOR_EVENT_WEIGHT_PERCENT.title": "Probabilità dell’evento Duplicatore di reliquie"
 }

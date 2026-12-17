@@ -6,5 +6,8 @@
   "SPIREECONOMY-BLACK_MARKET_PRICE_PERCENT.title": "Kara Borsa fiyat çarpanı",
   "SPIREECONOMY-RELIC_SALE_PRICE_PERCENT.title": "Kalıntı satış değeri",
   "SPIREECONOMY-BLACK_MARKET_EVENT_WEIGHT_PERCENT.title": "Kara Borsa etkinlik ağırlığı",
-  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Satılamayan kalıntılar listesi"
+  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Satılamayan kalıntılar listesi",
+  "SPIREECONOMY-RELIC_DUPLICATOR.title": "Kalıntı Çoğaltıcı",
+  "SPIREECONOMY-RELIC_DUPLICATOR_ENABLED.title": "Kalıntı Çoğaltıcı etkinliğini aç",
+  "SPIREECONOMY-RELIC_DUPLICATOR_EVENT_WEIGHT_PERCENT.title": "Kalıntı Çoğaltıcı etkinlik olasılığı"
 }

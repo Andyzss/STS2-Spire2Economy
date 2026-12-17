@@ -6,5 +6,8 @@
   "SPIREECONOMY-BLACK_MARKET_PRICE_PERCENT.title": "Pengali harga Pasar Gelap",
   "SPIREECONOMY-RELIC_SALE_PRICE_PERCENT.title": "Nilai jual relik",
   "SPIREECONOMY-BLACK_MARKET_EVENT_WEIGHT_PERCENT.title": "Bobot event Pasar Gelap",
-  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Daftar relik yang tidak boleh dijual"
+  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Daftar relik yang tidak boleh dijual",
+  "SPIREECONOMY-RELIC_DUPLICATOR.title": "Pengganda Relik",
+  "SPIREECONOMY-RELIC_DUPLICATOR_ENABLED.title": "Aktifkan peristiwa Pengganda Relik",
+  "SPIREECONOMY-RELIC_DUPLICATOR_EVENT_WEIGHT_PERCENT.title": "Peluang peristiwa Pengganda Relik"
 }

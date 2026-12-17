@@ -148,12 +148,16 @@ BlackMarketEvent ─> BlackMarketMerchantInventoryFactory ─> MerchantInventory
         ├──────────> native merchant_room.tscn / NMerchantInventory presentation
         ├──────────> LoanService through the normal merchant purchase wrapper
         └──────────> RelicSaleRules / game relic lifecycle APIs (sale service; UI pending)
+
+RelicDuplicatorEvent ─> RelicDuplicatorRules ─> RelicDuplicatorPolicy
+        └──────────────> RelicDuplicatorService ─> RelicCmd.Obtain / RelicCmd.Remove
 ```
 
 边界规则：
 
 - `Debt` 不引用黑市或交易。
 - `BlackMarket` 只依赖贷款接口，不读取/修改 Debt 卡内部字段。
+- `RelicDuplicator` 不引用 `DebtManager`、`LoanService` 或任何金币命令。
 - 平衡数值全部来自 `EconomyConfig`，不散落在玩法类中。
 - UI 只发出命令并渲染状态；业务验证留在服务层，主机再次验证。
 
@@ -162,8 +166,8 @@ BlackMarketEvent ─> BlackMarketMerchantInventoryFactory ─> MerchantInventory
 - `CardRarity` 实际值为：`None, Basic, Common, Uncommon, Rare, Ancient, Event, Token, Status, Curse, Quest`。
 - 游戏没有 `Gold` 卡牌稀有度；v0.1 黑市卡池按已确认规则使用 `Rare`。
 - `RelicRarity` 实际值为：`None, Starter, Common, Uncommon, Rare, Shop, Event, Ancient`。
-- 最初 v0.1 规则只允许 `Rare`；当前设计已扩展为 1 件经过安全筛选的 `Ancient` 加 1 件
-  `Rare`，仍明确排除 `Shop`。该扩展需要继续通过实机平衡验证。
+- 最初 v0.1 规则只允许 `Rare`；当前设计已扩展为 1 件 `Uncommon`、1 件 `Rare` 加 1 件
+  经过安全筛选的 `Ancient`。特殊栏仍明确排除 `Shop` 与 `Event`。
 
 ### 3.1 DebtManager
 
@@ -216,7 +220,7 @@ BlackMarketEvent ─> BlackMarketMerchantInventoryFactory ─> MerchantInventory
 - 2 张本职业 `CardRarity.Rare` 卡。
 - 2 张无色 `CardRarity.Rare` 卡。
 - 3 张其他可玩角色卡：`Common`、`Uncommon`、`Rare` 各一张。
-- 2 件遗物；优先放入一件通过能力检查及 denylist 的 `Ancient` 遗物，其余以 `Rare` 补足。
+- 3 件遗物：1 件 `Uncommon`、1 件 `Rare`，以及 1 件通过能力检查及 denylist 的 `Ancient` 遗物。
 - 3 瓶按原版规则生成的随机药水。
 - 1 个卡牌移除服务，基础价格固定为 200。
 - v0.1 不生成 mystery slot。
@@ -232,6 +236,31 @@ BlackMarketEvent ─> BlackMarketMerchantInventoryFactory ─> MerchantInventory
 `Ancient` 遗物额外随机收取 5–15 点最大生命。金额随商品生成并保持稳定，以较小的红色原版数字显示在金币价格正下方；
 购买失败不扣除，购买成功只结算一次，`ignoreCost=true`（领主阳伞）不结算该代价。普通 Rare 与
 非 Ancient 遗物不损失最大生命；Event 遗物不会进入当前特殊商品池。
+
+部分 `Ancient` 遗物在原版事件中会先调用其公开的 `SetupForPlayer(Player)`，把之后拾取效果所需的
+角色/卡牌数据写入遗物实例。黑市在把这类遗物交给 `MerchantRelicEntry` 前执行同一能力入口；初始化
+失败的遗物不会上架。此步骤修复了「落尘典籍」未初始化 `AncientCard` 时，购买已经扣款但
+`AfterObtained` 在 `ModelDb.GetById` 抛错而无法发牌的问题。
+
+### 3.6 RelicDuplicatorEvent / RelicDuplicatorService
+
+遗物复制器是独立的非共享事件系统，不复用黑市销售、贷款或还款代码。事件不直接进入 BaseLib
+无权重事件池，而是在 `Hook.ModifyNextEvent` 中按配置概率替换普通问号事件；提供启用开关和
+0–100% 概率滑杆，默认 3%。多人时要求所有玩家都至少具有一组安全的“牺牲品 + 复制目标”，
+避免某位玩家只能进入无效事件。选择过程使用原版 `RelicSelectCmd.FromChooseARelicScreen`，因此
+鼠标、键盘/手柄与多人选择同步沿用游戏实现。由于原版界面只支持固定间距单排显示，候选列表由
+`RelicSelectionPagination` 分为每页最多 8 件，上一页／下一页在事件选项层切换。
+
+`RelicDuplicatorPolicy` 是不依赖游戏程序集的纯规则层；`RelicDuplicatorRules` 把实际遗物转换为
+安全事实，并分别执行 `CanBeSacrificed` 与 `CanBeDuplicated`。共同默认拒绝：非当前玩家持有、
+未知 Mod 类型、`Ancient`/`Event`/故事/任务、宠物、堆叠、已消耗、蜡化/熔化及已知危险全局状态。
+牺牲额外拒绝覆盖 `AfterRemoved` 的模型；复制额外拒绝覆盖 `AfterObtained` 或 `AfterRemoved` 的
+模型。Starter 绕过 `IsTradable=false` 仅限明确审核过的移除安全名单和多实例安全名单。
+
+结算由玩家级异步锁串行化：在牺牲品原位置加入目标的全新 canonical 副本，确认加入恰好一次后
+移除指定牺牲实例，再断言最终遗物数量与操作前相同。任一步骤抛错时会移除已加入的副本，并在
+需要时恢复牺牲品快照。事件成功一次后立即结束；取消、返回和离开均不改变状态。该路径不读取
+金币，也不调用 `LoanService`。
 
 ## 4. 预计需要的 Harmony 补丁
 
@@ -250,8 +279,9 @@ BlackMarketEvent ─> BlackMarketMerchantInventoryFactory ─> MerchantInventory
    还款控件，使其跟随商店动画并接入基础键盘/手柄焦点图。
 8. `NTopBarGold.Initialize`：在原版金币控件旁挂载独立的债务文本子节点。节点不参与原版布局，
    因此不会挤压或移动其他顶部栏控件。
-9. `Hook.ModifyNextEvent`：在原版完成事件选择后使用运行 RNG 按配置概率替换为黑市；已访问后不再
-   抽取。黑市自身 `IsAllowed=false`，避免同时作为无权重的普通 BaseLib 事件进入队列。
+9. `Hook.ModifyNextEvent`：在原版完成事件选择后使用运行 RNG，依配置概率替换为黑市或遗物复制器；
+   已访问、关闭、概率为 0 或没有安全复制组合时不抽取。两个事件自身均为 `IsAllowed=false`，避免
+   同时作为无权重的普通 BaseLib 事件进入队列。
 10. 四类 `NMerchant*.UpdateVisual` / `OnTryPurchase`：分别建立短生命周期的 UI 预览与玩家主动
    购买上下文，使 Lord's Parasol、AutoSlay 和未知直接调用者天然绕过 LoanService。
 11. `MerchantEntry.get_Cost`：仅对标记为黑市的库存，在事件房中补调用原版价格 Hook，使

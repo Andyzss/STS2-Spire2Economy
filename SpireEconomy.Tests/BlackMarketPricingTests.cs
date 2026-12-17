@@ -7,6 +7,17 @@ namespace SpireEconomy.Tests;
 
 public sealed class BlackMarketPricingTests
 {
+    [Fact]
+    public void BlackMarketRelicShelfContainsTwoStandardSlotsAndOneAncientSlot()
+    {
+        Assert.Equal(3, BlackMarketRelicStockPolicy.TotalRelicCount);
+        Assert.Equal(2, BlackMarketRelicStockPolicy.StandardRelicCount);
+        Assert.Equal(
+            BlackMarketRelicStockPolicy.TotalRelicCount,
+            BlackMarketRelicStockPolicy.StandardRelicCount +
+            BlackMarketRelicStockPolicy.AncientRelicCount);
+    }
+
     [Theory]
     [InlineData(100, 150, 150)]
     [InlineData(101, 150, 152)]

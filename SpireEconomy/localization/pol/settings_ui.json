@@ -6,5 +6,8 @@
   "SPIREECONOMY-BLACK_MARKET_PRICE_PERCENT.title": "Mnożnik cen czarnego rynku",
   "SPIREECONOMY-RELIC_SALE_PRICE_PERCENT.title": "Wartość sprzedaży reliktów",
   "SPIREECONOMY-BLACK_MARKET_EVENT_WEIGHT_PERCENT.title": "Waga wydarzenia czarnego rynku",
-  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Lista reliktów wykluczonych ze sprzedaży"
+  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Lista reliktów wykluczonych ze sprzedaży",
+  "SPIREECONOMY-RELIC_DUPLICATOR.title": "Duplikator reliktów",
+  "SPIREECONOMY-RELIC_DUPLICATOR_ENABLED.title": "Włącz wydarzenie Duplikator reliktów",
+  "SPIREECONOMY-RELIC_DUPLICATOR_EVENT_WEIGHT_PERCENT.title": "Szansa wydarzenia Duplikator reliktów"
 }

@@ -175,32 +175,25 @@ internal static class MerchantFinancingPreviewContextPatch
     private static void Prefix(NMerchantSlot __instance, out IDisposable __state) =>
         __state = MerchantPurchaseScope.Begin(__instance.Entry, PurchaseSource.UiPreview);
 
-    private static void Postfix(IDisposable __state) => __state.Dispose();
+    private static void Finalizer(IDisposable? __state) => __state?.Dispose();
 }
 
 [HarmonyPatch]
 internal static class MerchantPlayerPurchaseContextPatch
 {
-    private static IEnumerable<MethodBase> TargetMethods() => MerchantUiTypes
-        .Select(type => AccessTools.DeclaredMethod(
-            type,
-            "OnTryPurchase",
-            [typeof(MerchantInventory)]))
-        .OfType<MethodBase>();
+    private static MethodBase TargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(MerchantInventory), "TryPurchaseEntryWithIdUnsynchronized", [typeof(uint)]);
 
-    private static readonly Type[] MerchantUiTypes =
-    [
-        typeof(NMerchantCard),
-        typeof(NMerchantRelic),
-        typeof(NMerchantPotion),
-        // Paid removal is an intentional v0.1 financing exception requested by the project owner.
-        typeof(NMerchantCardRemoval)
-    ];
+    private static void Prefix(MerchantInventory __instance, uint __0, out IDisposable __state)
+    {
+        // Vanilla uses this same entry-ID path for the local choice and its replay on peers.
+        MerchantEntry? entry = __instance.IsBlitzShop
+            ? null
+            : __instance.AllEntries.FirstOrDefault(item => item.Id == __0);
+        __state = MerchantPurchaseScope.Begin(entry, PurchaseSource.PlayerInitiated);
+    }
 
-    private static void Prefix(NMerchantSlot __instance, out IDisposable __state) =>
-        __state = MerchantPurchaseScope.Begin(__instance.Entry, PurchaseSource.PlayerInitiated);
-
-    private static void Postfix(IDisposable __state) => __state.Dispose();
+    private static void Finalizer(IDisposable? __state) => __state?.Dispose();
 }
 
 [HarmonyPatch(typeof(MerchantEntry), "get_EnoughGold")]
@@ -216,16 +209,29 @@ internal static class MerchantLoanAffordabilityPatch
     }
 }
 
-[HarmonyPatch(typeof(MerchantEntry), nameof(MerchantEntry.OnTryPurchaseWrapper))]
+[HarmonyPatch(typeof(MerchantEntry), nameof(MerchantEntry.OnTryPurchaseUnsynchronized))]
 internal static class MerchantLoanPurchasePatch
 {
-    private static void Prefix(
+    private static bool Prefix(
         MerchantEntry __instance,
         MerchantInventory inventory,
         bool ignoreCost,
-        out bool __state)
+        out bool __state,
+        ref Task<bool> __result)
     {
+        if (!ignoreCost && __instance is MerchantRelicEntry { IsStocked: true } relic &&
+            BlackMarketAncientRelicCost.TryGet(relic, out int cost) &&
+            inventory.Player.Creature.MaxHp <= cost)
+        {
+            __state = false;
+            __result = Task.FromResult(false);
+            AccessTools.Method(typeof(MerchantEntry), "InvokePurchaseFailed")
+                .Invoke(relic, [PurchaseStatus.FailureForbidden]);
+            return false;
+        }
+
         __state = MerchantFinancingReservations.BeginAttempt(__instance, inventory.Player, ignoreCost);
+        return true;
     }
 
     private static void Postfix(
@@ -235,7 +241,6 @@ internal static class MerchantLoanPurchasePatch
         bool __state,
         ref Task<bool> __result)
     {
-        MerchantFinancingReservations.EndSynchronousAttempt();
         if (__state)
             __result = MerchantFinancingReservations.CompleteFinancedPurchase(__instance, __result);
         __result = BlackMarketAncientRelicCost.ApplyAfterSuccessfulPurchase(
@@ -244,32 +249,10 @@ internal static class MerchantLoanPurchasePatch
             ignoreCost,
             __result);
     }
-}
-
-[HarmonyPatch(
-    typeof(MerchantCardRemovalEntry),
-    nameof(MerchantCardRemovalEntry.OnTryPurchaseWrapper),
-    typeof(MerchantInventory),
-    typeof(bool),
-    typeof(bool))]
-internal static class MerchantCardRemovalLoanPurchasePatch
-{
-    private static void Prefix(
-        MerchantCardRemovalEntry __instance,
-        MerchantInventory inventory,
-        bool ignoreCost,
-        out bool __state)
-    {
-        __state = MerchantFinancingReservations.BeginAttempt(__instance, inventory.Player, ignoreCost);
-    }
-
-    private static void Postfix(
-        MerchantCardRemovalEntry __instance,
-        bool __state,
-        ref Task<bool> __result)
+    private static void Finalizer(MerchantEntry __instance, bool __state, Exception? __exception)
     {
         MerchantFinancingReservations.EndSynchronousAttempt();
-        if (__state)
-            __result = MerchantFinancingReservations.CompleteFinancedPurchase(__instance, __result);
+        if (__state && __exception is not null)
+            MerchantFinancingReservations.Release(__instance);
     }
 }

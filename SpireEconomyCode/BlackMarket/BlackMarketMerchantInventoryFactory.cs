@@ -5,6 +5,8 @@ using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Random;
 using SpireEconomy.SpireEconomyCode.Configuration;
 
 namespace SpireEconomy.SpireEconomyCode.BlackMarket;
@@ -14,122 +16,160 @@ internal static class BlackMarketMerchantInventoryFactory
     internal const int CharacterRareCount = 2;
     internal const int ColorlessRareCount = 2;
     internal const int OffCharacterCardCount = 3;
-    internal const int RelicCount = 2;
     internal const int CardRemovalBaseCost = 200;
 
     private static readonly CardRarity[] OffCharacterCardRarities =
         [CardRarity.Common, CardRarity.Uncommon, CardRarity.Rare];
 
-    private static readonly FieldInfo CharacterCardsField = AccessTools.Field(typeof(MerchantInventory), "_characterCardEntries");
-    private static readonly FieldInfo ColorlessCardsField = AccessTools.Field(typeof(MerchantInventory), "_colorlessCardEntries");
-    private static readonly FieldInfo CardRemovalField = AccessTools.Field(typeof(MerchantInventory), "<CardRemovalEntry>k__BackingField");
-    private static readonly MethodInfo UpdateEntriesMethod = AccessTools.Method(typeof(MerchantInventory), "UpdateEntries");
-    private static readonly MethodInfo PopulatePotionEntriesMethod =
-        AccessTools.Method(typeof(MerchantInventory), "PopulatePotionEntries");
+    private static readonly Func<Player, List<MerchantPotionEntry>> GetDefaultPotionEntries =
+        AccessTools.Method(typeof(MerchantInventory), "GetDefaultPotionEntries")
+            .CreateDelegate<Func<Player, List<MerchantPotionEntry>>>();
     private static readonly HashSet<string> UnsafeSpecialRelicTypes =
     [
         "ChoicesParadox", "CursedPearl", "Storybook", "ScrollBoxes",
         "WongoCustomerAppreciationBadge", "WongosMysteryTicket"
     ];
 
-    internal static MerchantInventory Create(Player player)
+    internal static MerchantInventory Create(Player player, Rng eventRng)
     {
-        MerchantInventory inventory = new(player);
-        List<CardModel> characterRarePool = player.Character.CardPool
-            .GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint)
+        IEnumerable<CardModel> UnlockedCards(CardPoolModel pool) =>
+            pool.GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint)
+                .Where(card => card.IsAllowedInRun(player.RunState));
+
+        List<CardModel> characterRarePool = UnlockedCards(player.Character.CardPool)
             .Where(card => card.Rarity == CardRarity.Rare)
             .DistinctBy(card => card.Id)
             .ToList();
         List<CardModel> colorlessRarePool = ModelDb.AllSharedCardPools
             .Where(pool => pool.IsColorless)
-            .SelectMany(pool => pool.GetUnlockedCards(
-                player.UnlockState,
-                player.RunState.CardMultiplayerConstraint))
+            .SelectMany(UnlockedCards)
             .Where(card => card.Rarity == CardRarity.Rare)
             .DistinctBy(card => card.Id)
             .ToList();
-        List<CardModel> offCharacterPool = ModelDb.AllCharacters
+        List<CardModel> offCharacterPool = player.UnlockState.Characters
             .Where(character => character.IsPlayable && character.Id != player.Character.Id)
-            .SelectMany(character => character.CardPool.GetUnlockedCards(
-                player.UnlockState,
-                player.RunState.CardMultiplayerConstraint))
+            // Off-class players may have no arrows or Melody support. The Fool still
+            // uses the complete native unlocked pool when shopping as that character.
+            .Where(character => character is not Fool)
+            .SelectMany(character => UnlockedCards(character.CardPool))
             .DistinctBy(card => card.Id)
             .ToList();
 
         List<MerchantCardEntry> characterEntries = [];
         List<MerchantCardEntry> colorlessEntries = [];
-        CharacterCardsField.SetValue(inventory, characterEntries);
-        ColorlessCardsField.SetValue(inventory, colorlessEntries);
-        for (int i = 0; i < CharacterRareCount; i++)
-            PopulateCard(characterEntries, player, inventory, characterRarePool, CardRarity.Rare);
+        AddCardSlots(characterEntries, player, characterRarePool, CardRarity.Rare, CharacterRareCount);
         foreach (CardRarity rarity in OffCharacterCardRarities)
-            PopulateCard(characterEntries, player, inventory, offCharacterPool, rarity);
-        for (int i = 0; i < ColorlessRareCount; i++)
-            PopulateCard(colorlessEntries, player, inventory, colorlessRarePool, CardRarity.Rare);
-        foreach (RelicModel relic in SelectRelics(player, RelicCount))
-        {
-            MerchantRelicEntry entry = new(relic.ToMutable(), player);
-            if (relic.Rarity == RelicRarity.Ancient)
-                BlackMarketAncientRelicCost.Register(entry, player.RunState.Rng.Shuffle.NextInt(5, 16));
-            inventory.AddRelicEntry(entry);
-        }
-        PopulatePotionEntriesMethod.Invoke(inventory, null);
-        CardRemovalField.SetValue(inventory, new MerchantCardRemovalEntry(player));
+            AddCardSlots(characterEntries, player, offCharacterPool, rarity, 1);
+        AddCardSlots(colorlessEntries, player, colorlessRarePool, CardRarity.Rare, ColorlessRareCount);
 
-        foreach (MerchantEntry entry in inventory.AllEntries)
+        List<MerchantRelicEntry> relicEntries = [];
+        foreach (RelicModel relic in SelectRelics(player, eventRng))
         {
-            // Cards cost 25% more. Relics and potions keep their normal merchant price;
-            // Ancient relics use their own explicit gold and max-HP costs.
-            BlackMarketMerchantRegistry.Register(entry, useBlackMarketMarkup: entry is MerchantCardEntry);
-            entry.PurchaseCompleted += (status, purchasedEntry) =>
-                UpdateEntriesMethod.Invoke(inventory, [status, purchasedEntry]);
+            RelicModel mutableRelic = relic.ToMutable();
+            if (!TryPrepareRelicForPlayer(mutableRelic, player))
+                continue;
+
+            MerchantRelicEntry entry = new(mutableRelic, player);
+            if (relic.Rarity == RelicRarity.Ancient)
+                BlackMarketAncientRelicCost.Register(entry, eventRng.NextInt(
+                    BlackMarketAncientRelicCost.Minimum, BlackMarketAncientRelicCost.Maximum + 1));
+            relicEntries.Add(entry);
         }
+
+        MerchantInventory inventory = new(player, characterEntries, colorlessEntries, relicEntries,
+            GetDefaultPotionEntries(player), new MerchantCardRemovalEntry(player), []);
+        // Setup builds the cards, assigns network IDs and subscribes the native update callback.
+        inventory.Setup();
+        foreach (MerchantEntry entry in inventory.AllEntries)
+            BlackMarketMerchantRegistry.Register(entry, useBlackMarketMarkup: entry is MerchantCardEntry);
         BlackMarketMerchantRegistry.Register(inventory);
         return inventory;
     }
 
-    private static void PopulateCard(List<MerchantCardEntry> entries, Player player, MerchantInventory inventory,
-        IReadOnlyCollection<CardModel> pool, CardRarity rarity)
+    private static void AddCardSlots(List<MerchantCardEntry> entries, Player player,
+        IReadOnlyCollection<CardModel> pool, CardRarity rarity, int count)
     {
         List<CardModel> rarityPool = pool.Where(card => card.Rarity == rarity).ToList();
-        if (rarityPool.Count == 0)
-            return;
-
-        MerchantCardEntry entry = new(player, inventory, rarityPool, rarity);
-        // MerchantCardEntry's constructor only records its selection rules. Vanilla calls
-        // Populate() before placing the entry in an inventory; that creates CreationResult,
-        // which NMerchantCard requires in order to build and display the actual card node.
-        entry.Populate();
-        if (entry.IsStocked)
-            entries.Add(entry);
+        for (int i = 0; i < Math.Min(count, rarityPool.Count); i++)
+            entries.Add(new MerchantCardEntry(player, rarityPool, rarity));
     }
 
-    private static IEnumerable<RelicModel> SelectRelics(Player player, int count)
+    private static IEnumerable<RelicModel> SelectRelics(Player player, Rng eventRng)
     {
-        // This slot promises an Ancient relic and carries a max-HP price. Do not mix Event
+        List<RelicModel> result = [];
+        player.PopulateRelicGrabBagIfNecessary(player.RunState.Rng.Shuffle);
+        foreach (RelicRarity rarity in BlackMarketRelicStockPolicy.StandardSlotRarities)
+        {
+            RelicModel? relic = TryPullStandardRelic(player, rarity, result);
+            if (relic is not null)
+                result.Add(relic);
+        }
+
+        // The final slot promises an Ancient relic and carries a max-HP price. Do not mix Event
         // relics into it: those otherwise look like Ancient stock but correctly have no HP cost.
         List<RelicModel> special = ModelDb.AllRelics
             .Where(relic => relic.Rarity == RelicRarity.Ancient)
-            .Where(relic => IsSafeSpecialRelic(player, relic)).ToList();
-        player.RunState.Rng.Shuffle.Shuffle(special);
-        List<RelicModel> result = special.Take(1).ToList();
+            .Where(relic => IsSafeSpecialRelic(player, relic))
+            .OrderBy(relic => relic.Id.Entry, StringComparer.Ordinal)
+            .ToList();
+        if (special.Count > 0)
+            result.Add(special[eventRng.NextInt(special.Count)]);
 
-        player.PopulateRelicGrabBagIfNecessary(player.RunState.Rng.Shuffle);
-        while (result.Count < count)
+        // A heavily restricted or modded pool may not contain one of the promised rarities.
+        // Fill any missing ordinary slot without ever duplicating an item already on the shelf.
+        foreach (RelicRarity fallbackRarity in new[]
+                 { RelicRarity.Uncommon, RelicRarity.Rare, RelicRarity.Common })
         {
-            RelicModel? relic;
-            try
+            while (result.Count < BlackMarketRelicStockPolicy.TotalRelicCount)
             {
-                relic = player.RelicGrabBag.PullFromFront(RelicRarity.Rare,
-                    candidate => candidate.Rarity == RelicRarity.Rare && candidate.IsAllowed(player.RunState) &&
-                                 player.GetRelicById(candidate.Id) is null && result.All(x => x.Id != candidate.Id),
-                    player.RunState);
+                RelicModel? fallback = TryPullStandardRelic(player, fallbackRarity, result);
+                if (fallback is null)
+                    break;
+                result.Add(fallback);
             }
-            catch (InvalidOperationException) { break; }
-            if (relic is null) break;
-            result.Add(relic);
         }
+
         return result;
+    }
+
+    private static RelicModel? TryPullStandardRelic(
+        Player player,
+        RelicRarity rarity,
+        IReadOnlyCollection<RelicModel> selected)
+    {
+        try
+        {
+            return player.RelicGrabBag.PullFromFront(rarity,
+                candidate => candidate.Rarity == rarity && candidate.IsAllowed(player.RunState) &&
+                             player.GetRelicById(candidate.Id) is null && selected.All(x => x.Id != candidate.Id),
+                player.RunState);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static bool TryPrepareRelicForPlayer(RelicModel relic, Player player)
+    {
+        MethodInfo? setupForPlayer = AccessTools.Method(
+            relic.GetType(),
+            "SetupForPlayer",
+            [typeof(Player)]);
+        if (setupForPlayer is null)
+            return true;
+
+        try
+        {
+            setupForPlayer.Invoke(relic, [player]);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            MainFile.Logger.Error(
+                $"Black Market rejected relic {relic.Id}: SetupForPlayer failed: {exception}");
+            return false;
+        }
     }
 
     private static bool IsSafeSpecialRelic(Player player, RelicModel relic)

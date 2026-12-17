@@ -6,5 +6,8 @@
   "SPIREECONOMY-BLACK_MARKET_PRICE_PERCENT.title": "Preismultiplikator des Schwarzmarkts",
   "SPIREECONOMY-RELIC_SALE_PRICE_PERCENT.title": "Verkaufswert von Relikten",
   "SPIREECONOMY-BLACK_MARKET_EVENT_WEIGHT_PERCENT.title": "Ereignisgewicht des Schwarzmarkts",
-  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Verkaufssperrliste für Relikte"
+  "SPIREECONOMY-RELIC_SALE_DENYLIST.title": "Verkaufssperrliste für Relikte",
+  "SPIREECONOMY-RELIC_DUPLICATOR.title": "Reliktduplikator",
+  "SPIREECONOMY-RELIC_DUPLICATOR_ENABLED.title": "Reliktduplikator-Ereignis aktivieren",
+  "SPIREECONOMY-RELIC_DUPLICATOR_EVENT_WEIGHT_PERCENT.title": "Chance auf das Reliktduplikator-Ereignis"
 }

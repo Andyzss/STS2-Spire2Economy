@@ -26,4 +26,10 @@ internal sealed class EconomyConfig : SimpleModConfig
 
     [ConfigTextInput(MaxLength = 2048)]
     public static string BlackMarketSpecialRelicDenylist { get; set; } = string.Empty;
+
+    [ConfigSection("RelicDuplicator")]
+    public static bool RelicDuplicatorEnabled { get; set; } = true;
+
+    [ConfigSlider(0, 100, 1, Format = "{0}%")]
+    public static int RelicDuplicatorEventWeightPercent { get; set; } = 3;
 }
